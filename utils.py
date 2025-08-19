@@ -1,8 +1,5 @@
 import os
-<<<<<<< HEAD
-=======
 os.environ["CUDA_VISIBLE_DEVICES"] = "1"
->>>>>>> 607f0df (Initial commit with energy reconstruction analysis)
 import h5py
 import random
 import re
@@ -10,11 +7,7 @@ import numpy as np
 import multiprocessing
 
 from sklearn.model_selection import train_test_split
-<<<<<<< HEAD
-from keras.utils import to_categorical
-=======
 from tensorflow.keras.utils import to_categorical
->>>>>>> 607f0df (Initial commit with energy reconstruction analysis)
 from tensorflow.keras.optimizers import legacy as legacy_optimizers
 
 import keras
@@ -240,20 +233,6 @@ class dataset():
 
 
     # split into two datasets of size frac and 1-frac
-<<<<<<< HEAD
-    def split(self, frac = 0.1):
-        print('Splitting into '+str(1-frac)+' train and '+str(frac)+' eval...')
-        train_1,eval_1 = train_test_split(self._props[0:50000], test_size=frac)
-        train_2,eval_2 = train_test_split(self._props[50000:100000], test_size=frac)
-        train_3,eval_3 = train_test_split(self._props[100000:150000], test_size=frac)
-        
-
-        train = train_1 + train_2 + train_3
-        eval = eval_1 + eval_2 + eval_3
-
-        return dataset(self._config, files=train), \
-            dataset(self._config, files=eval)
-=======
     def split(self, frac = 0.2):
         print('Splitting into '+str(1-frac)+' train and '+str(frac)+' eval...')
         
@@ -373,7 +352,6 @@ class dataset():
 
         print("Class weights:", class_weights)
         return class_weights
->>>>>>> 6ef1982 (change utils)
 
     def load_prop(self, i):
         return self._props[i]
@@ -386,21 +364,6 @@ class dataset():
         return pm
 
     def load_label(self, i):
-<<<<<<< HEAD
-        lab = self.load_prop(i)['label']
-
-        if lab == 1:
-            lab = 0 #NuE CC
-        elif lab == 2:
-            lab = 1 #NuMu CC
-        elif lab == 3:
-            lab = 2 #NuTau CC
-        else:
-            lab = 3 #NC
- 
-        return lab
-
-=======
         """加载单个样本的标签"""
         prop = self.load_prop(i)
         lab = prop['label'][0] if isinstance(prop['label'], np.ndarray) else prop['label']
@@ -429,7 +392,6 @@ class dataset():
                 return None
         
         return None
->>>>>>> 607f0df (Initial commit with energy reconstruction analysis)
 
 ###############################################################################################
 # Generator for loading pixelmaps while training.
@@ -453,33 +415,11 @@ class data_generator(keras.utils.Sequence):
 
     def __getitem__(self, index):
         idx = self.ids[index*self.batch_size:(index+1)*self.batch_size]
-<<<<<<< HEAD
-        #print(f'Fetching batch {index} with indices {idx}')
-
-=======
         
->>>>>>> 607f0df (Initial commit with energy reconstruction analysis)
         pms = []
         lab = []
 
         for i in idx:
-<<<<<<< HEAD
-            if self.scale_dev:
-                factor = np.random.normal(1, self.scale_dev)
-                #pms.append(factor*self._dataset.load_pm(i))
-                pm = factor * self._dataset.load_pm(i)
-            else:
-                #pms.append(self._dataset.load_pm(i))
-                pm = self._dataset.load_pm(i)
-            #pm = np.expand_dims(pm, axis=1)
-            pms.append(pm)
-            lab.append(self._dataset.load_label(i))
-
-        pms=np.array(pms)
-        #print(pms.shape)
-
-        return pms, to_categorical(lab,num_classes=self.num_classes)
-=======
             try:
                 pm = self._dataset.load_pm(i)
                 label = self._dataset.load_label(i)
@@ -502,7 +442,6 @@ class data_generator(keras.utils.Sequence):
         lab = to_categorical(lab, num_classes=self.num_classes)
         return pms, lab
 
->>>>>>> 607f0df (Initial commit with energy reconstruction analysis)
 ###############################################################################################
 # Add TQDMProgressBar
 ###############################################################################################
@@ -602,10 +541,6 @@ class model():
             self.epoch = 0
             print('No epoch specified. Ignoring...')
 
-<<<<<<< HEAD
-    # compile the keras model then fit
-    def train(self, train_data, eval_data):
-=======
     def train(self, train_data, eval_data):
         # 计算类别权重
         print("Calculating class weights...")
@@ -616,17 +551,12 @@ class model():
         else:
             print("Class weights disabled in config.")
         
->>>>>>> 607f0df (Initial commit with energy reconstruction analysis)
         # Create a generator from the two datasets
         train_gen = data_generator(train_data, self._config.batch_size, num_classes=self._config.num_classes, scale_dev=self._config.scale_dev)
         # We ultimately care about performance on the unscaled set
         eval_gen  = data_generator(eval_data,  self._config.batch_size, num_classes=self._config.num_classes, scale_dev=0)
 
         if self._config.optimizer == 'SGD':
-<<<<<<< HEAD
-            #opt = SGD(lr=self._config.learning_rate, momentum=self._config.momentum, decay=self._config.decay_rate, nesterov=self._config.nesterov)
-=======
->>>>>>> 607f0df (Initial commit with energy reconstruction analysis)
             opt = legacy_optimizers.SGD(
                 learning_rate=self._config.learning_rate,
                 momentum=self._config.momentum,
@@ -634,10 +564,6 @@ class model():
                 nesterov=self._config.nesterov
             )
         elif self._config.optimizer == 'Adam':
-<<<<<<< HEAD
-            #opt = Adam(lr=self._config.learning_rate)
-=======
->>>>>>> 607f0df (Initial commit with energy reconstruction analysis)
             opt = legacy_optimizers.Adam(learning_rate=self._config.learning_rate)
         else:
             print('Optimizer not supported. Defaulting to SGD...')
@@ -651,38 +577,6 @@ class model():
         self.keras_model.compile(loss='categorical_crossentropy', metrics=['acc'],optimizer=opt)
         callbacks = [keras.callbacks.ModelCheckpoint(os.path.join(self._config.out_directory, 
                                                      'weights_'+self._config.name+'_{epoch:03d}.h5'),
-<<<<<<< HEAD
-                                                     save_best_only=True, save_weights_only=True),
-                     keras.callbacks.ModelCheckpoint(os.path.join(self._config.out_directory, 
-                                                     'weights_'+self._config.name+'_{epoch:03d}.h5'),
-                                                     period=self._config.checkpoint_period, save_weights_only=True),
-                     keras.callbacks.ReduceLROnPlateau(factor=self._config.learning_rate_factor, verbose=1, 
-                                                       patience=self._config.learning_rate_patience),
-                     keras.callbacks.EarlyStopping(patience=self._config.early_stopping_patience, restore_best_weights=True)]#,
-                     #TQDMProgressBar()]
-
-        workers = multiprocessing.cpu_count()
-        print('Starting training on '+str(workers)+' workers.')
-
-        #config = tf.ConfigProto(device_count = {'GPU': 1}, log_device_placement=False, allow_soft_placement=False)
-        #config.gpu_options.force_gpu_compatible = True  # 强制 GPU 兼容模式
-        #config.gpu_options.allow_growth = True  # 动态分配 GPU 显存
-
-        #session = tf.Session(config=config)
-        
-        self.keras_model.fit_generator(generator=train_gen,
-                                       steps_per_epoch=self._config.train_iterations,
-                                       validation_data=eval_gen,
-                                       validation_steps=self._config.eval_iterations,
-                                       epochs=500,
-                                       callbacks=callbacks,
-                                       verbose=1,
-                                       workers=workers,
-                                       max_queue_size=128,
-                                       use_multiprocessing=True,
-                                       initial_epoch=self.epoch)
-
-=======
                                                      save_best_only=True, 
                                                      save_weights_only=True,
                                                      monitor='val_acc',
@@ -711,7 +605,6 @@ class model():
             initial_epoch=self.epoch,
             class_weight=class_weights  # 添加这一行
         )
->>>>>>> 607f0df (Initial commit with energy reconstruction analysis)
 
     # Train, but also take a sherpa trial for optimizing
     def trialtrain(self, train_data, eval_data, trial, cb):
