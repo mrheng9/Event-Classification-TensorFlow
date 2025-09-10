@@ -365,9 +365,15 @@ class dataset():
         # # 给NutauCC更高的权重 
         # if 3 in class_weights:
         #     class_weights[3] *= 1.5  # 增加NutauCC的权重
+<<<<<<< HEAD
         # print("Class weights:", class_weights)
         # return class_weights
 >>>>>>> 607f0df (Initial commit with energy reconstruction analysis)
+=======
+
+        print("Class weights:", class_weights)
+        return class_weights
+>>>>>>> 6ef1982 (change utils)
 
     def load_prop(self, i):
         return self._props[i]
@@ -679,15 +685,15 @@ class model():
 =======
                                                      save_best_only=True, 
                                                      save_weights_only=True,
-                                                     monitor='val_loss',
-                                                     mode='min',
+                                                     monitor='val_acc',
+                                                     mode='max',
                                                      verbose=1),
                      keras.callbacks.ReduceLROnPlateau(factor=self._config.learning_rate_factor, verbose=1, 
                                                        patience=self._config.learning_rate_patience),
                      keras.callbacks.EarlyStopping(patience=self._config.early_stopping_patience, restore_best_weights=True)]
 
         workers = multiprocessing.cpu_count()
-        workers = max(1, workers//2) # don't use all cores
+        workers = min(workers, 12) # don't use too many cores
         print('Starting training on '+str(workers)+' workers.')
         
         # 使用类别权重进行训练
