@@ -1,24 +1,9 @@
 import utils as utils
 import configargparse
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = "1"
+os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 import h5py
 import numpy as np
-
-#if True:
-#    os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
-#    import tensorflow as tf
-#    CONFIG = tf.ConfigProto(device_count = {'GPU': 1}, log_device_placement=False, allow_soft_placement=False)
-#    #CONFIG = tf.compat.v1.ConfigProto(device_count = {'GPU': 1}, log_device_placement=False, allow_soft_placement=False)
-#    CONFIG.gpu_options.allow_growth = True # Prevents tf from grabbing all gpu memory.
-#    sess = tf.Session(config=CONFIG)
-#    #sess = tf.compat.v1.Session(config=CONFIG)
-#    from keras import backend as K
-#    K.set_session(sess)
-#else:
-#    print("Using Theano")
-#    os.environ['THEANO_FLAGS'] = 'floatX=float32,device=cuda0,gpuarray.preallocate=1'
-
 if __name__ == '__main__':
 
     parser = configargparse.ArgumentParser(description='Train with h5s!')
@@ -76,8 +61,6 @@ if config.command == 'train':
     print('Create a dataset...')
     print(config.dataset)
     files = [os.path.join(config.dataset,f) for f in os.listdir(config.dataset)]
-    # 不要过滤文件！保留所有文件以获取完整的NC数据
-    # files = [f for f in files if 'nutau' not in f.lower()]  # 删除这行
     print(files)
     dataset = utils.dataset(config, files, run_info=False)
     train, test = dataset.split(frac = config.test_size)
@@ -86,7 +69,6 @@ if config.command == 'train':
     
     model.train(train, test)
 
-    # 根据类别数动态设置模型文件名
     if config.num_classes == 3:
         model_filename = 'weights_3_'+config.model+'_best.h5'
     else:
@@ -98,7 +80,7 @@ elif config.command == 'load':
     print('Create a dataset...')
     print(config.dataset)
     files = [os.path.join(config.dataset,f) for f in os.listdir(config.dataset)]
-    # 只有在三分类模式下才过滤掉nutau文件
+    # For 3-class training, exclude nutau files to avoid confusion with NC class
     if config.num_classes == 3:
         files = [f for f in files if 'nutau' not in f.lower()]
     print(files)
@@ -112,7 +94,6 @@ elif config.command == 'predict':
 
     print('Create a dataset...')
     files = [os.path.join(config.dataset,f) for f in os.listdir(config.dataset)]
-    # 不要在文件级别过滤！需要保留所有文件以获取完整的数据
     print(files)
     dataset = utils.dataset(config, files)
     train, test = dataset.split(frac = config.test_size)
@@ -120,7 +101,6 @@ elif config.command == 'predict':
     print('Loading the model...')
     model = utils.model(config)
     
-    # 加载模型权重
     if config.modelfile:
         model_path = config.modelfile
     else:
@@ -131,12 +111,10 @@ elif config.command == 'predict':
     
     print(f'Loading model weights from: {model_path}')
     
-    # 检查文件是否存在
     if not os.path.exists(model_path):
         print(f"Error: Model file not found: {model_path}")
         exit(1)
     
-    # 加载模型权重
     try:
         model.keras_model.load_weights(model_path)
         print("Model weights loaded successfully!")
@@ -168,12 +146,10 @@ elif config.command == 'predict':
             eta = (total_samples - n) / max(rate, 0.001) if rate > 0 else 0
             print(f'{n}/{total_samples} events processed in {elapsed:.2f}s (Rate: {rate:.1f} evt/s, ETA: {eta:.1f}s)')
 
-        # 加载数据
         prop = test.load_prop(i)
         pm = test.load_pm(i)
         label = test.load_label(i)
         
-        # 根据类别数处理标签
         if label is None:
             continue
         
@@ -181,20 +157,17 @@ elif config.command == 'predict':
         batch_props.append(prop)
         batch_labels.append(label)
         
-        # 当达到批量大小或最后一批时进行预测
         if len(batch_pms) == batch_size or n == total_samples - 1:
-            if len(batch_pms) > 0:  # 确保批次不为空
+            if len(batch_pms) > 0:  
                 batch_pms_array = np.array(batch_pms)
                 batch_probs = model.keras_model.predict(batch_pms_array, verbose=0)
                 
-                # 保存结果
                 for j, (prob, prop, label) in enumerate(zip(batch_probs, batch_props, batch_labels)):
                     files.append(prop['file'])
                     idxs.append(prop['idx'])
                     probs.append(prob)
                     labels.append(label)
             
-            # 清空批量数据
             batch_pms = []
             batch_props = []
             batch_labels = []
@@ -209,7 +182,7 @@ elif config.command == 'predict':
     if config.num_classes == 3:
         class_names = ['NueCC', 'NumuCC', 'NC']
     else:
-        class_names = ['NueCC', 'NumuCC', 'NC', 'NutauCC']  # 修改顺序，与utils.py保持一致
+        class_names = ['NueCC', 'NumuCC', 'NC', 'NutauCC']  
 
     for label, count in zip(unique_labels, counts):
         class_name = class_names[label] if label < len(class_names) else f'Unknown({label})'
@@ -218,7 +191,7 @@ elif config.command == 'predict':
     if not os.path.exists(config.prediction_directory):
         os.makedirs(config.prediction_directory)
 
-    # 根据类别数动态设置预测文件名
+    # set prediction file name based on number of classes
     if config.num_classes == 3:
         prediction_file = os.path.join(config.prediction_directory, 'predictions_3_'+config.model+'.h5')
     else:
@@ -249,15 +222,15 @@ elif config.command == 'plot':
     if not os.path.exists('plots/'):
         os.makedirs('plots/')
     
-    # 根据配置的类别数动态设置标签和颜色
+    # setup file names and labels based on number of classes
     if config.num_classes == 3:
         prediction_file = os.path.join(config.prediction_directory, 'predictions_3_'+config.model+'.h5')
         figlabels = ['NueCC', 'NumuCC', 'NC']
         colors = ['blue', 'pink', 'red']
     elif config.num_classes == 4:
         prediction_file = os.path.join(config.prediction_directory, 'predictions_4_'+config.model+'.h5')
-        figlabels = ['NueCC', 'NumuCC', 'NC', 'NutauCC']  # 修改顺序
-        colors = ['blue', 'pink', 'red', 'purple']  # 调整颜色顺序
+        figlabels = ['NueCC', 'NumuCC', 'NC', 'NutauCC'] 
+        colors = ['blue', 'pink', 'red', 'purple']  
     else:
         raise ValueError(f"Unsupported num_classes: {config.num_classes}")
     
@@ -281,12 +254,12 @@ elif config.command == 'plot':
     print(f"Unique true labels: {np.unique(raw_trueid)}")
     print(f"Prob shape (should be Nx{config.num_classes}): {prob.shape}")
 
-    # 确保数据与配置的类别数匹配
+    # Sanity check on prob shape
     if prob.shape[1] != config.num_classes:
         print(f"Error: Expected {config.num_classes} classes, got {prob.shape[1]}")
         exit(1)
     
-    # 根据类别数过滤有效标签
+    # filter out any invalid labels
     valid_labels = list(range(config.num_classes))
     valid_mask = np.isin(raw_trueid, valid_labels)
     prob = prob[valid_mask]
@@ -296,28 +269,8 @@ elif config.command == 'plot':
     print(f"After filtering: prob={prob.shape}, trueid={raw_trueid.shape}")
     print(f"Unique true labels after filtering: {np.unique(raw_trueid)}")
 
-    # 数据复制逻辑（可以根据需要调整复制倍数）
     probs = []
     trueid = []
-
-    # for i in range(len(files)): 
-    #     if 'numu' in files[i].decode('utf-8'):
-    #         # Replicate numu events 131 times
-    #         for _ in range(131):
-    #             probs.append(prob[i])
-    #             trueid.append(raw_trueid[i])
-    #     elif 'nue' in files[i].decode('utf-8'):
-    #         # Replicate nue events 24 times  
-    #         for _ in range(24):
-    #             probs.append(prob[i])
-    #             trueid.append(raw_trueid[i])
-    #     else:
-    #         # NC/NutauCC events - no replication
-    #         probs.append(prob[i])
-    #         trueid.append(raw_trueid[i])
-
-    # probs = np.array(probs)
-    # trueid = np.array(trueid)
 
     probs = prob
     trueid = raw_trueid
@@ -327,13 +280,13 @@ elif config.command == 'plot':
     print(f"Final data shapes: probs={probs.shape}, trueid={trueid.shape}")
     print(f"Final unique true labels: {np.unique(trueid)}")
 
-    # 确保数据与配置的类别数匹配
+    # Sanity checks
     assert probs.shape[1] == config.num_classes, f"Expected {config.num_classes} classes, got {probs.shape[1]}"
     expected_labels = set(range(config.num_classes))
     actual_labels = set(np.unique(trueid))
     assert actual_labels <= expected_labels, f"Unexpected labels: {actual_labels}, expected subset of: {expected_labels}"
 
-    # 根据类别数动态提取类别概率
+    # Organize probabilities by class
     class_probs = {}
     class_prob_by_true = {}
     
@@ -347,7 +300,6 @@ elif config.command == 'plot':
 
     pred = np.argmax(probs, axis=1)
 
-    # 创建混淆矩阵，使用配置的类别数
     conf = confusion_matrix(trueid, pred, labels=list(range(config.num_classes)))
     print(f"Confusion matrix shape: {conf.shape}")
     print("Confusion matrix:")
@@ -374,7 +326,6 @@ elif config.command == 'plot':
     handles = [plt.Line2D([], [], color=get_color(h)) for h in handles]
     plt.legend(loc='upper right', handles=handles, labels=labels)
 
-    # 动态设置x轴刻度
     tick_positions = [i + 0.5 for i in range(config.num_classes)]
     plt.gca().set_xticks(tick_positions)
     plt.gca().set_xticklabels(figlabels, ha='center')
@@ -383,7 +334,6 @@ elif config.command == 'plot':
     plt.savefig('plots/a_sample_pred_'+config.name+'.png')
     plt.close()
 
-    # 动态打印各类别统计
     print_str_parts = []
     for i in range(config.num_classes):
         count = np.count_nonzero(trueid == i)
@@ -396,15 +346,15 @@ elif config.command == 'plot':
         pred_str_parts.append(f'{figlabels[i]}: {count}')
     print('Pred: ' + ', '.join(pred_str_parts))
 
-    # Enhanced class analysis function (动态适配类别数)
+    # Enhanced class analysis function 
     def enhanced_class_analysis(class_scores, trueid, class_idx, class_name, colors):
         """Enhanced analysis with 2x2 subplot layout for dynamic class number"""
         
-        # Build histogram data for each true class (动态类别数)
+        # Build histogram data for each true class 
         nbins = 100
         bins = np.linspace(0, 1, nbins+1)
         class_hist_data = []
-        for true_class in range(config.num_classes):  # 使用配置的类别数
+        for true_class in range(config.num_classes):  
             hist, _ = np.histogram(class_scores[trueid == true_class], bins=bins)
             class_hist_data.append(hist)
         class_hist_data = np.array(class_hist_data)
@@ -414,7 +364,7 @@ elif config.command == 'plot':
         f.subplots_adjust(hspace=0.3, wspace=0.3)
         
         # Top left: Score distribution
-        for i in range(config.num_classes):  # 使用配置的类别数
+        for i in range(config.num_classes): 
             ax[0, 0].step(bins[:-1], class_hist_data[i], where='post', 
                          color=colors[i], label=f'True {figlabels[i]}')
         
@@ -549,7 +499,7 @@ elif config.command == 'plot':
         class_eff = {}
         class_pur = {}
         
-        for i in range(config.num_classes):  # 使用配置的类别数
+        for i in range(config.num_classes): 
             sel_i = class_hist_data[i][::-1].cumsum()[::-1]
             class_sel[figlabels[i]] = sel_i[best_bin]
             class_eff[figlabels[i]] = sel_i[best_bin] / max(class_hist_data[i].sum(), 1)
@@ -579,12 +529,12 @@ elif config.command == 'plot':
             'class_sel': class_sel
         }
 
-    # Run enhanced analysis for each class (动态类别数)
+    # Run enhanced analysis for each class 
     print("\nRunning enhanced class analysis...")
     
     metrics = {}
     
-    # 动态为每个类别运行分析
+    # Iterate over the number of classes specified in the config
     for class_idx in range(config.num_classes):
         class_name = figlabels[class_idx]
         class_scores = class_probs[class_name.lower()]
@@ -592,7 +542,7 @@ elif config.command == 'plot':
         print(f"\n{class_name} Analysis:")
         metrics[class_name] = enhanced_class_analysis(class_scores, trueid, class_idx, class_name, colors)
 
-    # Enhanced confusion matrix plotting (动态适配类别数)
+    # Enhanced confusion matrix plotting
     def plot_enhanced_cm(arr, classes, output_path, title):
         """Enhanced confusion matrix with better formatting"""
         fig = plt.figure(figsize=(8, 6))

@@ -236,12 +236,10 @@ class dataset():
     def split(self, frac = 0.2):
         print('Splitting into '+str(1-frac)+' train and '+str(frac)+' eval...')
         
-        # 根据类别数动态创建分组
         if self._config.num_classes == 3:
             class_groups = {0: [], 1: [], 2: []}  # NueCC, NumuCC, NC
         elif self._config.num_classes == 4:
             class_groups = {0: [], 1: [], 2: [], 3: []}  # NueCC, NumuCC, NC, NutauCC
-    # 统计原始标签分布以便调试
         raw_label_counts = {}
     
         
@@ -249,11 +247,10 @@ class dataset():
             raw_label = prop['label'][0] if isinstance(prop['label'], np.ndarray) else prop['label']
             raw_label_counts[raw_label] = raw_label_counts.get(raw_label, 0) + 1
             
-            # 使用load_label_raw方法获取映射后的标签
             mapped_label = self.load_label_raw(prop)
             if mapped_label is not None:
                 class_groups[mapped_label].append(prop)
-        # 打印调试信息
+
         print("Raw label distribution:")
         for raw_label, count in sorted(raw_label_counts.items()):
             if raw_label == 1:
@@ -275,8 +272,6 @@ class dataset():
                 class_names = ['NueCC', 'NumuCC', 'NC', 'NutauCC']
             print(f"  {class_names[label]} (mapped label {label}): {len(props)} samples")
                 
-        
-        # 分层抽样，确保每个类别都有代表
         train_props = []
         eval_props = []
         
@@ -290,7 +285,6 @@ class dataset():
                dataset(self._config, files=eval_props)
 
     def load_label_raw(self, prop):
-        """返回映射后的标签用于权重计算"""
         lab = prop['label'][0] if isinstance(prop['label'], np.ndarray) else prop['label']
         
         if self._config.num_classes == 3:
@@ -301,7 +295,7 @@ class dataset():
             elif lab == 4:  # NC from any file
                 return 2  # NC
             else:
-                return None  # 忽略NutauCC
+                return None  # ignore NutauCC
         elif self._config.num_classes == 4:
             if lab == 1:
                 return 0  # NueCC
@@ -317,14 +311,12 @@ class dataset():
         return None
         
     def get_class_weights(self):
-        """计算类别权重以平衡不均匀的数据 - 修正版本"""
-        # 根据类别数动态创建计数字典
+        """calculate class weights based on the distribution of mapped labels"""
         if self._config.num_classes == 3:
             class_counts = {0: 0, 1: 0, 2: 0}
         elif self._config.num_classes == 4:
             class_counts = {0: 0, 1: 0, 2: 0, 3: 0}
         
-        # 统计每个映射后类别的样本数
         for prop in self._props:
             mapped_label = self.load_label_raw(prop)
             if mapped_label is not None:
@@ -333,22 +325,12 @@ class dataset():
         total_samples = sum(class_counts.values())
         num_classes = len(class_counts)
         
-        # 计算权重：样本数少的类别权重高
         class_weights = {}
         for class_id, count in class_counts.items():
             if count > 0:
                 class_weights[class_id] = total_samples / (num_classes * count)
             else:
                 class_weights[class_id] = 1.0
-        
-        # # 给NutauCC更高的权重 
-        # if 3 in class_weights:
-        #     class_weights[3] *= 1.5  # 增加NutauCC的权重
-<<<<<<< HEAD
-        # print("Class weights:", class_weights)
-        # return class_weights
->>>>>>> 607f0df (Initial commit with energy reconstruction analysis)
-=======
 
         print("Class weights:", class_weights)
         return class_weights
@@ -364,7 +346,6 @@ class dataset():
         return pm
 
     def load_label(self, i):
-        """加载单个样本的标签"""
         prop = self.load_prop(i)
         lab = prop['label'][0] if isinstance(prop['label'], np.ndarray) else prop['label']
 
@@ -377,7 +358,7 @@ class dataset():
             elif lab == 4:  # NC from any file
                 return 2  # NC
             else:
-                return None  # 忽略NutauCC (lab==3)
+                return None  # ignore NutauCC (lab==3)
         elif self._config.num_classes == 4:
             # 4-class system: NueCC, NumuCC, NC, NutauCC
             if lab == 1:
@@ -423,7 +404,6 @@ class data_generator(keras.utils.Sequence):
             try:
                 pm = self._dataset.load_pm(i)
                 label = self._dataset.load_label(i)
-                # 数据增强（如果需要）
                 if self.scale_dev > 0:
                     scale_factor = np.random.normal(1.0, self.scale_dev)
                     pm = pm * scale_factor
@@ -432,7 +412,7 @@ class data_generator(keras.utils.Sequence):
             except Exception as e:
                 print(f"Error loading sample {i}: {e}")
                 continue
-        # 如果这个batch没有有效样本，返回空batch
+
         if len(pms) == 0:
             empty_pm = np.zeros((1, 2, 1, 60, 30))
             empty_lab = np.zeros((1, self.num_classes))
@@ -542,7 +522,6 @@ class model():
             print('No epoch specified. Ignoring...')
 
     def train(self, train_data, eval_data):
-        # 计算类别权重
         print("Calculating class weights...")
         class_weights = None
         if hasattr(self._config, 'use_class_weights') and self._config.use_class_weights:
@@ -590,7 +569,6 @@ class model():
         workers = min(workers, 12) # don't use too many cores
         print('Starting training on '+str(workers)+' workers.')
         
-        # 使用类别权重进行训练
         self.keras_model.fit(
             train_gen,
             steps_per_epoch=self._config.train_iterations,
@@ -603,7 +581,7 @@ class model():
             max_queue_size=128,
             use_multiprocessing=True,
             initial_epoch=self.epoch,
-            class_weight=class_weights  # 添加这一行
+            class_weight=class_weights  
         )
 
     # Train, but also take a sherpa trial for optimizing
